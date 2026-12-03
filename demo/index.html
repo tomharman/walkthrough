@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Walkthrough demo</title>
+<style>
+:root { --bg: #0B0D0E; --phone: #fff; --ink: #15181B; --muted: #6E777E; --line: #E3E6E8; --accent: #2F6F4E; --k: 1; }
+[data-theme="dark"] { --phone: #1B1F22; --ink: #ECEFF1; --muted: #9AA3AA; --line: #2C3237; --accent: #7FD1A4; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { background: var(--bg); font: 15px/1.4 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; display: grid; place-items: center; overflow: hidden; }
+.fit { width: 375px; height: 720px; }
+#app { width: 375px; height: 720px; transform-origin: 0 0; background: var(--phone); color: var(--ink); border-radius: 36px; overflow: hidden; position: relative; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
+header { display: flex; align-items: center; gap: 10px; padding: 22px 20px 12px; border-bottom: 1px solid var(--line); }
+header h1 { flex: 1; margin: 0; font-size: 19px; }
+header button { border: 1px solid var(--line); background: none; color: inherit; border-radius: 999px; padding: 6px 12px; font: inherit; font-size: 13px; cursor: pointer; }
+main { overflow: auto; padding: 12px 16px 24px; }
+.list { display: grid; gap: 10px; }
+.grid .list { grid-template-columns: 1fr 1fr; }
+.item { display: grid; grid-template-columns: 48px 1fr auto; gap: 12px; align-items: center; padding: 12px; border: 1px solid var(--line); border-radius: 16px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.grid .item { grid-template-columns: 1fr; }
+.item i { width: 48px; height: 48px; border-radius: 12px; background: var(--line); }
+.item small { display: block; color: var(--muted); font-size: 13px; }
+.item b { font-weight: 600; }
+.note { margin: 18px 4px 6px; color: var(--muted); font-size: 13px; }
+form { display: flex; gap: 8px; padding: 12px 16px 22px; border-top: 1px solid var(--line); }
+form input { flex: 1; min-width: 0; padding: 11px 14px; border: 1px solid var(--line); border-radius: 999px; background: none; color: inherit; font: inherit; }
+form button, .sheet .go { border: 0; border-radius: 999px; padding: 11px 16px; background: var(--ink); color: var(--phone); font: inherit; font-weight: 600; cursor: pointer; }
+.msgs { display: grid; gap: 8px; margin-top: 12px; }
+.msg { justify-self: end; max-width: 80%; padding: 9px 13px; border-radius: 18px 18px 4px 18px; background: var(--accent); color: var(--phone); }
+.msg.bot { justify-self: start; border-radius: 18px 18px 18px 4px; background: var(--line); color: var(--ink); }
+.scrim { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.35); opacity: 0; pointer-events: none; transition: opacity calc(0.3s * var(--k)); }
+.sheet { position: absolute; left: 0; right: 0; bottom: 0; padding: 10px 20px 28px; background: var(--phone); border-radius: 24px 24px 0 0; transform: translateY(105%); transition: transform calc(0.38s * var(--k)) cubic-bezier(.22, 1, .36, 1); display: grid; gap: 12px; }
+.open .scrim { opacity: 1; pointer-events: auto; }
+.open .sheet { transform: none; }
+.grab { justify-self: center; width: 40px; height: 5px; border-radius: 99px; background: var(--line); margin-bottom: 6px; }
+.sheet h2 { margin: 0; font-size: 20px; }
+.sheet p { margin: 0; color: var(--muted); }
+.qty { display: flex; align-items: center; gap: 14px; }
+.qty button { width: 38px; height: 38px; border-radius: 50%; border: 1px solid var(--line); background: none; color: inherit; font: inherit; font-size: 18px; cursor: pointer; }
+.toast { position: absolute; left: 50%; bottom: 96px; transform: translate(-50%, 12px); opacity: 0; padding: 8px 14px; border-radius: 999px; background: var(--ink); color: var(--phone); font-size: 13px; transition: opacity calc(0.2s * var(--k)), transform calc(0.2s * var(--k)); pointer-events: none; white-space: nowrap; }
+.toast.on { opacity: 1; transform: translate(-50%, 0); }
+.mode { position: fixed; right: 16px; top: 16px; color: #9AA3AA; font: 12px/1.4 ui-sans-serif, system-ui, sans-serif; text-align: right; }
+.mode a { color: #ECEFF1; }
+</style>
+<script src="../tools-panel.js"></script>
+<script src="../walkthrough.js"></script>
+</head>
+<body>
+<div class="fit" id="fit"><div id="app" data-wt-drag></div></div>
+<p class="mode" id="mode"></p>
+
+<script>
+(function () {
+  'use strict';
+  const $ = (s, r = document) => r.querySelector(s);
+  const clone = (o) => JSON.parse(JSON.stringify(o));
+  const ADAPTER = new URLSearchParams(location.search).has('adapter');
+  const ITEMS = [
+    { id: 'flat', name: 'Flat white', price: 3.4, blurb: 'Double ristretto, silky milk.' },
+    { id: 'filter', name: 'Filter, Ethiopia', price: 3.1, blurb: 'Bergamot and stone fruit.' },
+    { id: 'cortado', name: 'Cortado', price: 3.0, blurb: 'Equal parts espresso and milk.' },
+    { id: 'bun', name: 'Cardamom bun', price: 3.6, blurb: 'Baked this morning.' },
+    { id: 'toast', name: 'Sourdough toast', price: 4.2, blurb: 'Cultured butter, sea salt.' },
+    { id: 'tea', name: 'Hojicha', price: 3.3, blurb: 'Roasted green tea.' },
+  ];
+
+  // the prototype's state: everything on screen is drawn from this
+  let S = { basket: {}, open: null, qty: 1, msgs: [] };
+  let fast = false, busy = 0, rate = 1;
+  const wait = (ms) => (fast ? Promise.resolve() : new Promise((r) => { busy++; setTimeout(() => { busy--; r(); }, ms / rate); }));
+  const app = $('#app');
+
+  // the tools panel: screens and design options, remembered between visits
+  const panel = ToolsPanel.create({
+    title: 'Design variants',
+    id: 'wt-demo',
+    controls: [
+      { key: 'layout', label: 'Menu', options: [['list', 'List'], ['grid', 'Grid']] },
+      { key: 'theme', label: 'Theme', options: [['light', 'Light'], ['dark', 'Dark']] },
+    ],
+    more: [{ heading: 'Copy', controls: [{ key: 'title', label: 'Title', options: [['Order ahead', 'Order ahead'], ['Today’s menu', 'Today’s menu']] }] }],
+    links: [{ label: ADAPTER ? 'Without the adapter' : 'With an adapter', href: ADAPTER ? '?' : '?adapter' }],
+    onChange: () => render(),
+  });
+
+  function render() {
+    const st = panel.state, n = Object.values(S.basket).reduce((a, b) => a + b, 0);
+    document.documentElement.dataset.theme = st.theme;
+    app.classList.toggle('grid', st.layout === 'grid');
+    const item = S.open && ITEMS.find((i) => i.id === S.open);
+    app.innerHTML = `
+      <header><h1>${st.title}</h1><button type="button" data-act="basket">Basket · ${n}</button></header>
+      <main id="scroll">
+        <div class="list">${ITEMS.map((i) => `<button class="item" type="button" data-act="open" data-id="${i.id}"><i></i><span><b>${i.name}</b><small>${i.blurb}</small></span><span>£${i.price.toFixed(2)}</span></button>`).join('')}</div>
+        <p class="note">Ask the barista</p>
+        <div class="msgs">${S.msgs.map((m) => `<p class="msg${m.bot ? ' bot' : ''}">${m.text}</p>`).join('')}</div>
+      </main>
+      <form id="ask"><input id="q" placeholder="Is the bun vegan?" autocomplete="off"><button type="submit">Send</button></form>
+      <div class="scrim" data-act="close"></div>
+      <div class="sheet" role="dialog" aria-label="${item ? item.name : ''}">
+        <i class="grab"></i>
+        <h2>${item ? item.name : ''}</h2><p>${item ? item.blurb : ''}</p>
+        <div class="qty"><button type="button" data-act="less" aria-label="One fewer">−</button><b>${S.qty}</b><button type="button" data-act="more" aria-label="One more">+</button></div>
+        <button class="go" type="button" data-act="add">Add to basket</button>
+      </div>
+      <p class="toast" id="toast"></p>`;
+    if (S.open) requestAnimationFrame(() => app.classList.add('open')); else app.classList.remove('open');
+    fit();
+  }
+  function toast(t) { const x = $('#toast'); x.textContent = t; x.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => x.classList.remove('on'), 1600 / rate); }
+
+  app.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-act]');
+    if (!b) return;
+    const a = b.dataset.act;
+    if (a === 'open') { S.open = b.dataset.id; S.qty = 1; render(); }
+    else if (a === 'close') { S.open = null; app.classList.remove('open'); }
+    else if (a === 'more' || a === 'less') { S.qty = Math.max(1, S.qty + (a === 'more' ? 1 : -1)); $('.qty b').textContent = S.qty; }
+    else if (a === 'add') { S.basket[S.open] = (S.basket[S.open] || 0) + S.qty; const name = ITEMS.find((i) => i.id === S.open).name; S.open = null; app.classList.remove('open'); await wait(300); render(); toast(`${name} added`); }
+    else if (a === 'basket') toast(Object.keys(S.basket).length ? Object.entries(S.basket).map(([k, v]) => `${v} × ${ITEMS.find((i) => i.id === k).name}`).join(', ') : 'Your basket is empty');
+  });
+  app.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const q = $('#q').value.trim();
+    if (!q) return;
+    S.msgs.push({ text: q });
+    render();
+    await wait(900);   // the barista is typing
+    S.msgs.push({ text: 'Yes, and the oat milk is free today.', bot: true });
+    render();
+    $('#scroll').scrollTop = 9999;
+  });
+  // swipe the sheet down to close it
+  let drag = null;
+  app.addEventListener('pointerdown', (e) => { if (e.target.closest('.sheet') && !e.target.closest('button')) drag = { y0: e.clientY, sc: app.getBoundingClientRect().height / app.offsetHeight }; });
+  window.addEventListener('pointermove', (e) => { if (!drag) return; const dy = Math.max(0, (e.clientY - drag.y0) / drag.sc); $('.sheet').style.transition = 'none'; $('.sheet').style.transform = `translateY(${dy}px)`; });
+  window.addEventListener('pointerup', (e) => { if (!drag) return; const dy = (e.clientY - drag.y0) / drag.sc; drag = null; const sh = $('.sheet'); sh.style.transition = ''; sh.style.transform = ''; if (dy > 80) { S.open = null; app.classList.remove('open'); } });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.open) { S.open = null; app.classList.remove('open'); } });
+
+  function fit() {
+    const s = Math.min(1, (innerHeight - 32) / 720, (innerWidth - 32) / 375);
+    app.style.transform = `scale(${s})`;
+    $('#fit').style.width = `${375 * s}px`; $('#fit').style.height = `${720 * s}px`;
+  }
+  addEventListener('resize', fit);
+  render();
+
+  // the walkthrough: no adapter needed. With ?adapter, seeking is instant because the kit can put the state back itself.
+  const adapter = ADAPTER ? {
+    snapshot: () => ({ S: clone(S), panel: clone(panel.state), more: panel.isMore(), scroll: $('#scroll').scrollTop }),
+    restore: (snap) => {
+      S = clone(snap.S);
+      Object.assign(panel.state, snap.panel); panel.setMore(snap.more); panel.close(); panel.sync();
+      render();
+      $('#scroll').scrollTop = snap.scroll;
+    },
+    setFast: (on) => { fast = on; document.documentElement.style.setProperty('--k', on ? 0 : 1 / rate); },
+    setRate: (r) => { rate = r; document.documentElement.style.setProperty('--k', 1 / r); },
+    isBusy: () => busy > 0 || document.getAnimations().some((a) => a.playState === 'running'),
+  } : null;
+  Walkthrough.init({ id: 'wt-demo', page: 'index', mount: panel.slot, regions: ['#app', '.tp-panel'], drags: '.sheet', adapter });
+  $('#mode').innerHTML = ADAPTER ? 'With an adapter: seeking is instant' : 'No adapter: going back reloads the page';
+})();
+</script>
+</body>
+</html>
