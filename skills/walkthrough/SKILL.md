@@ -65,7 +65,7 @@ const panel = ToolsPanel.create({
 
 - If the prototype already has controls, keep them working. Give each panel control `get` and `set` that drive the existing ones, rather than duplicating state.
 - Call `panel.sync()` wherever the prototype changes those values itself.
-- Mount the Record button in the panel with `Walkthrough.init({ mount: panel.slot })`.
+- Mount the Record button in the panel with `Walkthrough.init({ mount: panel.slot })`. Playback then happens in the panel too: a play button in its title row, which opens out into the scrubber and chapters, and the panel is titled "Walkthrough" (`playerTitle`). `player: 'bar'` keeps the bottom bar instead.
 - Ask before replacing an existing panel the user designed. Mounting the Record button in it is often enough.
 
 ### 4. Init options

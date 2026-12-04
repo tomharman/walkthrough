@@ -18,7 +18,7 @@
 })(typeof window !== 'undefined' ? window : this, function () {
   'use strict';
 
-  const VERSION = '0.2.0';
+  const VERSION = '0.3.0';
   const DATA_ID = 'wt-data';
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -45,6 +45,8 @@
     press: true,                // replay a tap as pointer and mouse events before the click, for UIs that act on pointerdown
     adapter: null,              // { snapshot, restore, reset, setFast, setRate, isBusy }: see README
     onMode: null,               // (mode) => {}: 'idle' | 'recording' | 'playback'
+    player: 'auto',             // 'panel': the player sits in the tools panel's title row; 'bar': a bar along the bottom; 'auto': the panel when mounted in one
+    playerTitle: 'Walkthrough', // the tools panel's title while it holds the player (null keeps yours)
   };
 
   let o = null;                 // options
@@ -124,6 +126,42 @@
 .wt-setup small[hidden] { display: none; }
 .wt-row { display: flex; justify-content: flex-end; gap: 8px; }
 .wt-chapnow { max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
+/* the player in a tools panel: a play button in its title row, then the scrubber and chapters below */
+.wt-dockbtns { display: flex; align-items: center; gap: 4px; letter-spacing: 0; text-transform: none; }
+.wt-dockbtns[hidden], .wt-dockbtns [hidden], .wt-dock[hidden], .wt-dock [hidden] { display: none !important; }
+.wt-dockbtns button { height: 24px; display: grid; place-items: center; border-radius: 7px; color: var(--wt-ink); }
+.wt-dockbtns .wt-rate { min-width: 34px; padding: 0 6px !important; font: 600 11.5px/1 var(--wt-font) !important; font-variant-numeric: tabular-nums; color: var(--wt-dim); }
+.wt-dockbtns .wt-rate:hover, .wt-dockbtns .wt-dx:hover { background: var(--wt-hover) !important; color: var(--wt-ink); }
+.wt-dockbtns .wt-dx { width: 24px; color: var(--wt-dim); }
+.wt-dockbtns svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+.wt-dockbtns .wt-dplay { width: 26px; height: 26px; border-radius: 999px; background: var(--wt-ink) !important; color: var(--wt-bg); }
+.wt-dockbtns .wt-dplay:hover { background: #fff !important; }
+.wt-dockbtns .wt-dplay svg { width: 13px; height: 13px; fill: currentColor; stroke: none; }
+.wt-dockbtns .wt-dplay[data-on="false"] svg { margin-left: 2px; }
+.wt-dock { display: grid; gap: 2px; padding: 0 0 4px; margin-bottom: 4px; border-bottom: 1px solid var(--wt-line); }
+.wt-drow { display: flex; align-items: center; gap: 8px; padding: 2px 8px 0; }
+.wt-dock .wt-time { min-width: 0; font-size: 11.5px; }
+.wt-segs { display: flex; gap: 3px; height: 22px; align-items: center; }
+.wt-segs::before { display: none; }
+.wt-seg { position: relative; height: 4px; min-width: 2px; border-radius: 2px; background: var(--wt-line-2); overflow: hidden; transition: height 120ms ease; }
+.wt-seg i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--wt-ink); }
+.wt-seg.hot { height: 7px; }
+.wt-segs .wt-knob { width: 12px; height: 12px; margin: -6px 0 0 -6px; z-index: 1; pointer-events: none; }
+.wt-tip { position: absolute; bottom: calc(100% + 2px); transform: translateX(-50%); max-width: 200px; padding: 4px 7px; border-radius: 6px; background: var(--wt-ink); color: var(--wt-bg); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; z-index: 2; }
+.wt-dch { position: relative; }
+.wt-dch-btn { width: 100%; display: grid; grid-template-columns: auto minmax(0, 1fr) 14px; gap: 8px; align-items: center; padding: 7px 8px !important; border-radius: 8px; text-align: left; }
+.wt-dch-btn:hover, .wt-dch-btn[aria-expanded="true"] { background: var(--wt-hover) !important; }
+.wt-dch-l { color: var(--wt-dim); font-size: 12px; font-variant-numeric: tabular-nums; }
+.wt-dch-v { text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wt-dch-btn svg { width: 14px; height: 14px; fill: none; stroke: var(--wt-dim); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.wt-dock .wt-chmenu { left: 100%; right: auto; top: 0; bottom: auto; margin-left: 8px; width: 280px; z-index: 3; }
+.tp-right .wt-dock .wt-chmenu { left: auto; right: 100%; margin: 0 8px 0 0; }
+.wt-dock .wt-chmenu button { width: 100%; display: grid; grid-template-columns: 38px minmax(0, 1fr); gap: 8px; text-align: left; padding: 8px 10px; border-radius: 8px; }
+.wt-dock .wt-chmenu button:hover, .wt-dock .wt-chmenu button[aria-current="true"] { background: var(--wt-hover); }
+.wt-dock .wt-note { padding: 0 8px 2px; white-space: normal; }
+html[data-wt="playback"] .tp-panel:has(.wt-dock) { z-index: calc(var(--wt-z) + 1); }
+html[data-wt-live] .tp-panel:has(.wt-dock) > :not(.tp-top):not(.wt-dock) { pointer-events: none; }
+@media (max-width: 760px) { .wt-dock .wt-chmenu, .tp-right .wt-dock .wt-chmenu { left: 0; right: 0; top: 100%; width: auto; margin: 4px 0 0; } }
 .wt-shield { position: fixed; inset: 0; z-index: var(--wt-z); }
 .wt-shield[hidden], .wt-cursor[hidden] { display: none; }
 .wt-cursor { position: fixed; left: 0; top: 0; z-index: calc(var(--wt-z) + 6); pointer-events: none; transition: transform 60ms linear; }
@@ -145,6 +183,7 @@
     fwd: '<svg viewBox="0 0 24 24"><path d="M18.8 9.2A7.6 7.6 0 1 0 19.4 14"/><path d="M19.4 4.8v4.6h-4.6"/><text x="11.4" y="15.4" text-anchor="middle">30</text></svg>',
     x: '<svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7 7 17"/></svg>',
     up: '<svg viewBox="0 0 24 24"><path d="M6 14.5l6-6 6 6"/></svg>',
+    down: '<svg viewBox="0 0 24 24"><path d="M6 9.5l6 6 6-6"/></svg>',
     cursor: '<svg viewBox="0 0 24 24"><path d="M5 3.2 18.6 11l-6 1.5-3.1 5.7z"/></svg>',
   };
   const el = (html) => { const d = document.createElement('div'); d.innerHTML = html.trim(); return d.firstChild; };
@@ -647,7 +686,8 @@
       if (P.target === null) return;
       const m = P.target;
       P.target = null;
-      await jump(m);
+      P.going = m;   // so the time shows where you're going while it catches up
+      try { await jump(m); } finally { P.going = null; }
       if (P.target === null) resume();
     });
   }
@@ -671,7 +711,7 @@
       ready: false };
     P.ready = !canReset();   // without a way back to the start, this fresh page load is the start
     syncRecBtn();
-    bar();
+    if (dockHost()) dock(); else bar();
     if (!canReset()) { toolsBack(data.tools); await settle(1000); }   // this fresh page, set up the way the recording started
     const at = from ? Math.min(from.ms, P.dur) : 0;
     await new Promise((res) => queue(async () => { await jump(at); res(); }));
@@ -692,7 +732,8 @@
         P.dur = Math.max(P.dur, P.auDur);
       } catch (e) { P.noAudio = true; }
     } else P.noAudio = true;
-    startCard(at > 0 ? at : 0);
+    if (!$('.wt-dock')) startCard(at > 0 ? at : 0);
+    else if (at > 0) expand();
   }
   // open a file here: straight away on a fresh page (or with an adapter), otherwise after a reload
   async function open(data, local = true) {
@@ -713,10 +754,54 @@
     if (html && ms) toastT = setTimeout(() => pill(null), ms);
   }
   function syncRecBtn() { $$('.wt-recbtn').forEach((b) => { b.hidden = !!P || !!rec; }); }
-  function bar() {
-    $$('.wt-bar, .wt-cursor, .wt-shield').forEach((x) => x.remove());
+  function overlays() {
+    $$('.wt-bar, .wt-dock, .wt-dockbtns, .wt-cursor, .wt-shield').forEach((x) => x.remove());
     document.body.appendChild(el('<div class="wt wt-shield" hidden></div>'));
     document.body.appendChild(el(`<div class="wt wt-cursor" hidden>${ICON.cursor}</div>`));
+  }
+  // drag along the bar to move through the walkthrough
+  function scrub(tr, lay) {
+    const frac = (e) => { const r = tr.getBoundingClientRect(); return Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)); };
+    let dragging = false;
+    tr.addEventListener('pointerdown', (e) => { dragging = true; tr.setPointerCapture(e.pointerId); P.preview = frac(e) * P.dur; });
+    tr.addEventListener('pointermove', (e) => { P.hover = frac(e) * P.dur; if (dragging) P.preview = P.hover; });
+    tr.addEventListener('pointerleave', () => { P.hover = null; });
+    tr.addEventListener('pointerup', (e) => { if (!dragging) return; dragging = false; const ms = frac(e) * P.dur; P.preview = null; if (lay) expand(); seek(ms); });
+    tr.addEventListener('pointercancel', () => { dragging = false; P.preview = null; });
+  }
+  const chapMenu = () => P.ch.length ? `<div class="wt-chmenu" role="menu" hidden>${P.ch.map(([t, title], i) => `<button type="button" role="menuitem" data-wt="chap" data-i="${i}"><time>${fmt(t)}</time><span>${esc(title)}</span></button>`).join('')}</div>` : '';
+  // the player in a tools panel, when the Record button was mounted in one
+  function dockHost() {
+    if (o.player === 'bar') return null;
+    const slot = typeof o.mount === 'string' ? $(o.mount) : o.mount;
+    const panel = slot && slot.closest && slot.closest('.tp-panel');
+    return panel ? { slot, panel, top: slot.closest('.tp-top') } : null;
+  }
+  function dock() {
+    const { slot, panel, top } = dockHost();
+    overlays();
+    if (o.playerTitle && top && top.firstElementChild && top.firstElementChild !== slot) { top.firstElementChild.textContent = o.playerTitle; panel.setAttribute('aria-label', o.playerTitle); }
+    slot.appendChild(el(`<span class="wt wt-dockbtns">
+      <button type="button" class="wt-rate" data-wt="rate" aria-label="Playback speed ${rateLabel(P.rate)}" title="Playback speed" hidden>${rateLabel(P.rate)}</button>
+      ${P.local ? `<button type="button" class="wt-dx" data-wt="exit" aria-label="Close the walkthrough" title="Close the walkthrough">${ICON.x}</button>` : ''}
+      <button type="button" class="wt-dplay" data-wt="toggle" data-on="false" aria-label="Play the walkthrough" title="Play the walkthrough">${ICON.play}</button>
+    </span>`));
+    const pane = el(`<div class="wt wt-dock" role="group" aria-label="Walkthrough" hidden>
+      <div class="wt-drow"><span class="wt-time wt-now">0:00</span><div class="wt-track wt-segs" role="slider" aria-label="Position" tabindex="0"><span class="wt-tip" hidden></span><i class="wt-knob"></i></div><span class="wt-time wt-dur">0:00</span></div>
+      ${P.ch.length ? `<div class="wt-dch"><button type="button" class="wt-dch-btn" data-wt="chapters" aria-haspopup="menu" aria-expanded="false"><span class="wt-dch-l"></span><span class="wt-dch-v"></span>${ICON.down}</button>${chapMenu()}</div>` : ''}
+      <small class="wt-note" hidden></small>
+    </div>`);
+    if (top) top.after(pane); else slot.after(pane);
+    scrub($('.wt-segs', pane), true);
+  }
+  function expand() {
+    const d = $('.wt-dock');
+    if (!d || !d.hidden) return;
+    d.hidden = false;
+    $('.wt-dockbtns .wt-rate').hidden = false;
+  }
+  function bar() {
+    overlays();
     document.body.appendChild(el(`<div class="wt wt-bar" role="group" aria-label="Walkthrough">
       <button type="button" data-wt="back" aria-label="Back 30 seconds" title="Back 30 seconds">${ICON.back}</button>
       <button type="button" data-wt="toggle" class="wt-play" aria-label="Play">${ICON.play}</button>
@@ -726,17 +811,10 @@
       <span class="wt-time wt-dur">0:00</span>
       <span class="wt-note" hidden></span>
       <button type="button" class="wt-rate" data-wt="rate" aria-label="Playback speed ${rateLabel(P.rate)}" title="Playback speed">${rateLabel(P.rate)}</button>
-      ${P.ch.length ? `<button type="button" class="wt-chap" data-wt="chapters" aria-haspopup="menu" aria-expanded="false" title="Chapters"><span></span>${ICON.up}</button>
-      <div class="wt-chmenu" role="menu" hidden>${P.ch.map(([t, title], i) => `<button type="button" role="menuitem" data-wt="chap" data-i="${i}"><time>${fmt(t)}</time><span>${esc(title)}</span></button>`).join('')}</div>` : ''}
+      ${P.ch.length ? `<button type="button" class="wt-chap" data-wt="chapters" aria-haspopup="menu" aria-expanded="false" title="Chapters"><span></span>${ICON.up}</button>${chapMenu()}` : ''}
       ${P.local ? `<button type="button" data-wt="exit" aria-label="Close the walkthrough" title="Close the walkthrough">${ICON.x}</button>` : ''}
     </div>`));
-    const tr = $('.wt-track');
-    const frac = (e) => { const r = tr.getBoundingClientRect(); return Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)); };
-    let dragging = false;
-    tr.addEventListener('pointerdown', (e) => { dragging = true; tr.setPointerCapture(e.pointerId); P.preview = frac(e) * P.dur; });
-    tr.addEventListener('pointermove', (e) => { if (dragging) P.preview = frac(e) * P.dur; });
-    tr.addEventListener('pointerup', (e) => { if (!dragging) return; dragging = false; const ms = frac(e) * P.dur; P.preview = null; seek(ms); });
-    tr.addEventListener('pointercancel', () => { dragging = false; P.preview = null; });
+    scrub($('.wt-track'));
   }
   function startCard(from) {
     $$('.wt-start').forEach((x) => x.remove());
@@ -773,28 +851,63 @@
     sync();
     // without an adapter, the page's own CSS and Web Animations follow the speed while it plays
     if (!A.setRate) { const want = P.playing ? P.rate : 1; anims().forEach((a) => { if (a.playbackRate !== want) a.playbackRate = want; }); }
-    const b = $('.wt-bar');
+    const b = $('.wt-bar') || $('.wt-dock');
     if (!b) return;
-    const shown = P.preview != null ? P.preview : P.target != null ? P.target : nowMs();
+    const docked = b.classList.contains('wt-dock');
+    const shown = P.preview != null ? P.preview : P.target != null ? P.target : P.going != null ? P.going : nowMs();
     const f = P.dur ? Math.min(1, shown / P.dur) : 0;
-    $('.wt-fill', b).style.width = `${f * 100}%`;
-    $('.wt-knob', b).style.left = `${f * 100}%`;
     $('.wt-now', b).textContent = fmt(shown);
     $('.wt-dur', b).textContent = fmt(P.dur);
-    const playBtn = $('.wt-play', b), on = P.want;
-    if (playBtn.dataset.on !== String(on)) { playBtn.dataset.on = String(on); playBtn.innerHTML = on ? ICON.pause : ICON.play; playBtn.setAttribute('aria-label', on ? 'Pause' : 'Play'); }
+    const playBtn = $('.wt-play, .wt-dplay'), on = P.want;
+    if (playBtn && playBtn.dataset.on !== String(on)) { playBtn.dataset.on = String(on); playBtn.innerHTML = on ? ICON.pause : ICON.play; const l = on ? 'Pause' : docked ? 'Play the walkthrough' : 'Play'; playBtn.setAttribute('aria-label', l); playBtn.title = l; }
     b.setAttribute('aria-busy', String(!!P.busy));
     const note = $('.wt-note', b), msg = P.busy ? 'Catching up…' : P.noAudio && P.d.audio ? 'No sound in this browser' : '';
     note.hidden = !msg; note.textContent = msg;
-    $('.wt-shield').hidden = !(P.playing || P.busy);
+    const live = !!(P.playing || P.busy);
+    $('.wt-shield').hidden = !live;
+    document.documentElement.toggleAttribute('data-wt-live', live);
+    const chAt = (ms) => { let k = 0; P.ch.forEach(([t], i) => { if (t <= ms) k = i; }); return k; };
+    if (docked) {
+      // one segment per chapter, like YouTube, each filling as you go
+      const tr = $('.wt-segs', b);
+      if (P.segDur !== P.dur && P.dur) {
+        P.segDur = P.dur;
+        $$('.wt-seg', tr).forEach((x) => x.remove());
+        const starts = P.ch.length ? P.ch.map(([t]) => t) : [0];
+        if (starts[0] > 0) starts.unshift(0);
+        P.segs = starts.map((t, i) => [t, i < starts.length - 1 ? starts[i + 1] : P.dur]);
+        tr.insertAdjacentHTML('afterbegin', P.segs.map(([a, z]) => `<i class="wt-seg" style="flex: ${Math.max(1, z - a)} 1 0"><i></i></i>`).join(''));
+      }
+      const segEls = $$('.wt-seg', tr), knob = $('.wt-knob', tr);
+      const hot = P.preview != null ? P.preview : P.hover;
+      let kx = 0;
+      (P.segs || []).forEach(([a, z], i) => {
+        const e = segEls[i]; if (!e) return;
+        const g = Math.max(0, Math.min(1, (shown - a) / Math.max(1, z - a)));
+        e.firstChild.style.width = `${g * 100}%`;
+        e.classList.toggle('hot', hot != null && hot >= a && hot < z);
+        if (shown >= a && (shown < z || i === P.segs.length - 1)) kx = e.offsetLeft + g * e.offsetWidth;
+      });
+      knob.style.left = `${kx}px`;
+      const tip = $('.wt-tip', tr);
+      if (hot != null) {
+        tip.hidden = false;
+        tip.textContent = P.ch.length ? `${fmt(hot)} · ${P.ch[chAt(hot)][1]}` : fmt(hot);
+        const w = tr.offsetWidth, half = Math.min(tip.offsetWidth / 2, w / 2);
+        tip.style.left = `${Math.max(half, Math.min(w - half, (hot / P.dur) * w))}px`;
+      } else tip.hidden = true;
+    } else {
+      $('.wt-fill', b).style.width = `${f * 100}%`;
+      $('.wt-knob', b).style.left = `${f * 100}%`;
+    }
     if (P.ch.length) {
       // chapter ticks on the bar (placed once the length is known), and the one you're in
-      if (P.tickDur !== P.dur) { P.tickDur = P.dur; $$('.wt-tick', b).forEach((x) => x.remove()); P.ch.slice(1).forEach(([t, title]) => $('.wt-track', b).insertAdjacentHTML('beforeend', `<i class="wt-tick" style="left:${(t / P.dur) * 100}%" title="${esc(title)}"></i>`)); }
-      let ci = 0;
-      P.ch.forEach(([t], i) => { if (t <= shown) ci = i; });
+      if (!docked && P.tickDur !== P.dur) { P.tickDur = P.dur; $$('.wt-tick', b).forEach((x) => x.remove()); P.ch.slice(1).forEach(([t, title]) => $('.wt-track', b).insertAdjacentHTML('beforeend', `<i class="wt-tick" style="left:${(t / P.dur) * 100}%" title="${esc(title)}"></i>`)); }
+      const ci = chAt(shown);
       if (P.ci !== ci) {
         P.ci = ci;
-        $('.wt-chap span', b).textContent = `${ci + 1}/${P.ch.length} · ${P.ch[ci][1]}`;
+        if (docked) { $('.wt-dch-l', b).textContent = `Chapter ${ci + 1}/${P.ch.length}`; $('.wt-dch-v', b).textContent = P.ch[ci][1]; }
+        else $('.wt-chap span', b).textContent = `${ci + 1}/${P.ch.length} · ${P.ch[ci][1]}`;
         $$('.wt-chmenu button', b).forEach((x, i) => x.setAttribute('aria-current', String(i === ci)));
       }
     }
@@ -811,7 +924,7 @@
     if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) navigator.mediaDevices.addEventListener('devicechange', () => { if (pre) micList(); });
     document.addEventListener('click', (e) => {
       const b = e.target.closest && e.target.closest('[data-wt]');
-      if (!(b && b.dataset.wt === 'chapters')) { const m = $('.wt-chmenu'); if (m && !m.hidden) { m.hidden = true; $('.wt-chap').setAttribute('aria-expanded', 'false'); } }
+      if (!(b && b.dataset.wt === 'chapters')) { const m = $('.wt-chmenu'); if (m && !m.hidden) { m.hidden = true; $('[data-wt="chapters"]').setAttribute('aria-expanded', 'false'); } }
       if (!b) {
         // clicking around while paused means the prototype no longer matches the recording: play rebuilds it first
         if (P && !P.playing && !P.busy && e.isTrusted && !inWT(e.target)) P.dirty = true;
@@ -834,19 +947,19 @@
       else if (a === 'discard') { idb.clearDraft(); pill(null); }
       else if (a === 'exit') { idb.del('play').then(() => location.reload()); }
       else if (!P) return;
-      else if (a === 'toggle') { unlock(); (P.want ? pause : play)(); }
+      else if (a === 'toggle') { unlock(); expand(); (P.want ? pause : play)(); }
       else if (a === 'rate') setRate(RATES[(RATES.indexOf(P.rate) + 1) % RATES.length]);
       else if (a === 'back') skip(-30000);
       else if (a === 'fwd') skip(30000);
       else if (a === 'chapters') { const m = $('.wt-chmenu'); m.hidden = !m.hidden; b.setAttribute('aria-expanded', String(!m.hidden)); }
-      else if (a === 'chap') { unlock(); $$('.wt-start').forEach((x) => x.remove()); P.want = true; seek(P.ch[Number(b.dataset.i)][0]); }
+      else if (a === 'chap') { unlock(); expand(); $$('.wt-start').forEach((x) => x.remove()); P.want = true; seek(P.ch[Number(b.dataset.i)][0]); }
     });
     document.addEventListener('input', (e) => { if (P && !P.playing && e.isTrusted && !inWT(e.target)) P.dirty = true; }, true);
     document.addEventListener('keydown', (e) => {
       if (!P) return;
       const typing = e.target.closest && e.target.closest('input, textarea, select, [contenteditable]');
       if (typing) { if (!P.playing && e.isTrusted) P.dirty = true; return; }
-      if (e.key === ' ') { e.preventDefault(); unlock(); (P.want ? pause : play)(); }
+      if (e.key === ' ') { e.preventDefault(); unlock(); expand(); (P.want ? pause : play)(); }
       else if (e.key === 'ArrowLeft') { e.preventDefault(); skip(-30000); }
       else if (e.key === 'ArrowRight') { e.preventDefault(); skip(30000); }
       else if (o.keys.includes(e.key) && !P.playing && e.isTrusted) P.dirty = true;

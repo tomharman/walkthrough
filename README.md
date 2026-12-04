@@ -7,7 +7,7 @@ Not a video. The real page moves by itself, in time with your voice, with a curs
 I built it after a 15-minute screen recording of a prototype silently failed. This one saves as you go.
 
 - **Recording.** A Record button, a choice of microphone with a level to check it's hearing you, an optional list of chapters you step through as you talk, and one JSON file at the end.
-- **Playback.** Play and pause, back and forward 30 seconds, a scrubber, chapters you can jump between, and speed up to 2× without the chipmunk voice.
+- **Playback.** Play and pause, a scrubber split into chapters, a list of chapters to jump between, and speed up to 2× without the chipmunk voice. With the tools panel, the player sits in the panel's title row and opens out below it when you press play. Without it, it's a bar along the bottom, with back and forward 30 seconds too.
 - **Sharing.** A build step bakes each recording into its own page. One HTML file, so it works behind a password and on any static host.
 - **A tools panel.** Optional. The dark panel of dropdowns I use to switch a prototype's screens, data and design variants, with a slot for the Record button.
 
@@ -135,6 +135,8 @@ All five are optional. `reset()` is a simpler alternative to `snapshot` and `res
 | `press` | `true` | Replays a tap as pointer and mouse events before the click, for UIs that act on pointerdown. |
 | `adapter` | none | See above. |
 | `onMode` | none | `(mode) => {}`, with `'idle'`, `'recording'` or `'playback'`. Useful for not saving the viewer's settings during playback. |
+| `player` | `'auto'` | `'panel'` puts the player in the tools panel the Record button is mounted in. `'bar'` puts it along the bottom. `'auto'` uses the panel when there is one. |
+| `playerTitle` | `'Walkthrough'` | The tools panel's title while it holds the player. `null` keeps yours. |
 
 **Stable anchors.** If replays tap the wrong thing, add `data-wt-id="something"` to the containers that matter. Elements with an `id`, `data-wt-id` or `data-tp-key` are always used as anchors.
 
