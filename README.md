@@ -6,7 +6,7 @@ Not a video. The real page moves by itself, in time with your voice, with a curs
 
 I built it after a 15-minute screen recording of a prototype silently failed. This one saves as you go.
 
-- **Recording.** A Record button, an optional list of chapters you step through as you talk, and one JSON file at the end.
+- **Recording.** A Record button, a choice of microphone with a level to check it's hearing you, an optional list of chapters you step through as you talk, and one JSON file at the end.
 - **Playback.** Play and pause, back and forward 30 seconds, a scrubber, chapters you can jump between, and speed up to 2× without the chipmunk voice.
 - **Sharing.** A build step bakes each recording into its own page. One HTML file, so it works behind a password and on any static host.
 - **A tools panel.** Optional. The dark panel of dropdowns I use to switch a prototype's screens, data and design variants, with a slot for the Record button.

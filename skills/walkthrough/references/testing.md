@@ -12,7 +12,7 @@ python3 -m http.server 8000
 
 ## 2. Fake the microphone and catch the file
 
-Run this in the page before pressing Record. It's lost on reload, so run it again after any reload.
+Run this in the page before pressing Record, since the setup card asks for the microphone as it opens. It's lost on reload, so run it again after any reload. To test the microphone picker, also replace `navigator.mediaDevices.enumerateDevices` with one that returns a few `audioinput` devices, and have the fake `getUserMedia` read `constraints.audio.deviceId.exact`.
 
 ```js
 navigator.mediaDevices.getUserMedia = async () => {

@@ -18,7 +18,7 @@
 })(typeof window !== 'undefined' ? window : this, function () {
   'use strict';
 
-  const VERSION = '0.1.0';
+  const VERSION = '0.2.0';
   const DATA_ID = 'wt-data';
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -113,6 +113,15 @@
 .wt-setup small { font-size: 12px; color: var(--wt-dim); }
 .wt-setup textarea { width: 100%; resize: vertical; padding: 10px; background: var(--wt-well); color: var(--wt-ink); border: 1px solid var(--wt-line); border-radius: 10px; font: 13px/1.5 var(--wt-font); }
 .wt-setup textarea:focus { outline: none; border-color: var(--wt-line-2); }
+.wt-setup b:not(:first-child) { margin-top: 6px; }
+.wt-mic { display: flex; align-items: center; gap: 10px; padding: 0 6px 0 12px; background: var(--wt-well); border: 1px solid var(--wt-line); border-radius: 10px; }
+.wt-mic:focus-within { border-color: var(--wt-line-2); }
+.wt-mic select { flex: 1; min-width: 0; padding: 9px 0; background: none; color: var(--wt-ink); border: 0; outline: none; font: 13px/1.35 var(--wt-font); cursor: pointer; text-overflow: ellipsis; }
+.wt-mic select:disabled { cursor: default; opacity: 1; appearance: none; }
+.wt-mic select option { background: var(--wt-bg); color: var(--wt-ink); }
+.wt-mic .wt-level { background: var(--wt-dim); }
+.wt-mic.on .wt-level { background: var(--wt-ink); }
+.wt-setup small[hidden] { display: none; }
 .wt-row { display: flex; justify-content: flex-end; gap: 8px; }
 .wt-chapnow { max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
 .wt-shield { position: fixed; inset: 0; z-index: var(--wt-z); }
@@ -297,11 +306,58 @@
     if (rec || P || $('.wt-setup')) return;
     pill(null);
     document.body.appendChild(el(`<div class="wt wt-setup" role="dialog" aria-label="Record a walkthrough">
+      <b>Microphone</b>
+      <div class="wt-mic"><i class="wt-level"></i><select aria-label="Microphone" disabled><option>Asking to use your microphone…</option></select></div>
+      <small class="wt-mic-note" hidden></small>
       <b>Chapters</b><small>Optional. Put what you’ll walk through, one per line, and step through them with Next while you record. They become chapters people can jump between.</small>
       <textarea rows="8" placeholder="The home screen&#10;Signing up&#10;The settings, end to end">${esc(ls.get('chapters') || '')}</textarea>
       <div class="wt-row"><button type="button" class="wt-btn" data-wt="cancel-rec">Cancel</button><button type="button" class="wt-btn primary" data-wt="go-rec">Start recording</button></div>
     </div>`));
     $('.wt-setup textarea').focus();
+    micPick(ls.get('mic'));
+  }
+
+  // the microphone is asked for as the setup card opens, so you can pick one and see it hearing you before you start
+  const MIC = { echoCancellation: true, noiseSuppression: true, channelCount: 1 };
+  let pre = null, micTok = 0, micNone = false;
+  function hearMic(stream) { try { const ac = new AudioContext(); const an = ac.createAnalyser(); an.fftSize = 512; ac.createMediaStreamSource(stream).connect(an); return { ac, an }; } catch (e) { return {}; } }
+  function micOff(keepStream) { micTok++; if (!pre) return null; const s = pre.stream; if (pre.ac) pre.ac.close(); if (!keepStream) s.getTracks().forEach((t) => t.stop()); pre = null; return s; }
+  async function getMic(id) {
+    if (id) { try { return await navigator.mediaDevices.getUserMedia({ audio: { ...MIC, deviceId: { exact: id } } }); } catch (e) { if (e && e.name === 'NotAllowedError') throw e; } }
+    return navigator.mediaDevices.getUserMedia({ audio: MIC });   // the saved one is unplugged: use the default
+  }
+  async function micPick(id) {
+    micOff();
+    const tok = micTok, sel = $('.wt-mic select'), note = $('.wt-mic-note');
+    if (!sel) return;
+    micNone = false;
+    let stream;
+    try { stream = await getMic(id); }
+    catch (e) {
+      if (tok !== micTok || !$('.wt-setup')) return;
+      micNone = true;
+      sel.innerHTML = '<option>No microphone</option>'; sel.disabled = true;
+      note.textContent = e && e.name === 'NotAllowedError' ? 'The browser isn’t allowing the microphone. Allow it from the address bar to record your voice, or record just your taps.' : 'There’s no microphone to use. You can still record your taps.';
+      note.hidden = false;
+      return;
+    }
+    if (tok !== micTok || !$('.wt-setup')) { stream.getTracks().forEach((t) => t.stop()); return; }   // closed or changed while asking
+    pre = { stream, ...hearMic(stream) };
+    const track = stream.getAudioTracks()[0];
+    track.addEventListener('ended', () => { if (pre && pre.stream === stream) micPick(null); });
+    $('.wt-mic').classList.add('on');
+    micList();
+  }
+  async function micList() {
+    const sel = $('.wt-mic select');
+    if (!sel || !pre) return;
+    const now = pre.stream.getAudioTracks()[0].getSettings().deviceId;
+    const mics = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audioinput' && d.deviceId !== 'communications');
+    if (!pre) return;
+    sel.innerHTML = mics.map((d, i) => `<option value="${esc(d.deviceId)}">${esc(d.label || `Microphone ${i + 1}`)}</option>`).join('') || '<option>Microphone</option>';
+    sel.value = mics.some((d) => d.deviceId === now) ? now : (mics[0] ? mics[0].deviceId : '');
+    sel.disabled = mics.length < 2;
+    $('.wt-mic-note').hidden = true;
   }
   function recPill() {
     const r = rec;
@@ -316,15 +372,17 @@
     recPill();
   }
   // without an adapter, a recording starts from a fresh page load, so playback can start from one too
-  function goRecord(titles) {
-    if (!A.snapshot && !canReset() && touched) { ss.set('record', { titles }); location.reload(); return; }
-    startRec(titles);
+  function goRecord(titles, stream, none) {
+    if (!A.snapshot && !canReset() && touched) { if (stream) stream.getTracks().forEach((t) => t.stop()); ss.set('record', { titles }); location.reload(); return; }
+    startRec(titles, stream, none);
   }
-  async function startRec(titles = []) {
-    if (rec || P) return;
-    let stream = null;
-    try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } }); }
-    catch (err) { if (!confirm('The microphone isn’t available, so this would record your taps without your voice. Record anyway?')) return; }
+  async function startRec(titles = [], given = null, none = false) {
+    if (rec || P) { if (given) given.getTracks().forEach((t) => t.stop()); return; }
+    let stream = given;
+    if (!stream && !none) {
+      try { stream = await getMic(ls.get('mic')); }
+      catch (err) { if (!confirm('The microphone isn’t available, so this would record your taps without your voice. Record anyway?')) return; }
+    }
     let snap = null;
     if (A.snapshot) { await settle(1000); snap = await A.snapshot(); }
     else if (A.reset) { setFast(true); try { await A.reset(); } finally { setFast(false); } await settle(1000); }
@@ -704,11 +762,12 @@
   }
   function frame() {
     requestAnimationFrame(frame);
-    if (rec) {
-      const t = $('.wt-rt');
+    const hear = rec || pre;
+    if (hear) {
+      const t = rec && $('.wt-rt');
       if (t) t.textContent = fmt(performance.now() - rec.t0);
       const lv = $('.wt-level');
-      if (lv && rec.an) { const a = new Uint8Array(rec.an.fftSize); rec.an.getByteTimeDomainData(a); let s = 0; for (const v of a) s += (v - 128) * (v - 128); lv.style.transform = `scale(${(1 + Math.min(1.4, Math.sqrt(s / a.length) / 18)).toFixed(2)})`; }
+      if (lv && hear.an) { const a = new Uint8Array(hear.an.fftSize); hear.an.getByteTimeDomainData(a); let s = 0; for (const v of a) s += (v - 128) * (v - 128); lv.style.transform = `scale(${(1 + Math.min(1.4, Math.sqrt(s / a.length) / 18)).toFixed(2)})`; }
     }
     if (!P) return;
     sync();
@@ -744,6 +803,12 @@
   }
 
   function controls() {
+    document.addEventListener('change', (e) => {
+      if (!(e.target.matches && e.target.matches('.wt-mic select'))) return;
+      ls.set('mic', e.target.value);
+      micPick(e.target.value);
+    });
+    if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) navigator.mediaDevices.addEventListener('devicechange', () => { if (pre) micList(); });
     document.addEventListener('click', (e) => {
       const b = e.target.closest && e.target.closest('[data-wt]');
       if (!(b && b.dataset.wt === 'chapters')) { const m = $('.wt-chmenu'); if (m && !m.hidden) { m.hidden = true; $('.wt-chap').setAttribute('aria-expanded', 'false'); } }
@@ -754,12 +819,13 @@
       }
       const a = b.dataset.wt;
       if (a === 'rec') setup();
-      else if (a === 'cancel-rec') $('.wt-setup').remove();
+      else if (a === 'cancel-rec') { micOff(); $('.wt-setup').remove(); }
       else if (a === 'go-rec') {
         const text = $('.wt-setup textarea').value;
         ls.set('chapters', text);
+        const stream = micOff(true), none = micNone && !stream;
         $('.wt-setup').remove();
-        goRecord(text.split('\n').map((x) => x.trim()).filter(Boolean));
+        goRecord(text.split('\n').map((x) => x.trim()).filter(Boolean), stream, none);
       } else if (a === 'next') nextChapter();
       else if (a === 'stop') stopRec();
       else if (a === 'close') pill(null);
